@@ -3,3 +3,7 @@
 
 # Claude 답변 자동 저장 기록 (auto-capture)
 claude-answers/
+
+# OpenRouter API 키. 절대 커밋하지 않는다
+.env
+.env.*
