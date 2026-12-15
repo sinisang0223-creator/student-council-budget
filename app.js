@@ -1,5 +1,5 @@
 // 화면 채우기와 버튼 동작
-// 화면 그리기, 행사 추가·지출 입력·지출 되돌리기 처리, 브라우저 저장과 불러오기, CSV 내려받기를 맡는다.
+// 화면 그리기, 행사 추가·지출 입력·지출 되돌리기·행사 삭제 처리, 브라우저 저장과 불러오기, CSV 내려받기를 맡는다.
 // 계산과 검사는 budget.js 함수에 맡기고, 여기서는 그 결과를 화면에 넣기만 한다.
 
 // 가짜 예시 데이터 (실제 행사·사람 정보 아님). 저장된 목록이 없을 때 보여 준다
@@ -234,9 +234,22 @@ function makeDetailRow(event) {
   detail.className = "detail";
   detail.appendChild(makeExpenseList(event));
 
+  const deleteButton = document.createElement("button");
+  deleteButton.type = "button";
+  deleteButton.className = "danger-button small-button";
+  deleteButton.textContent = "행사 삭제";
+  deleteButton.setAttribute("aria-label", event.name + " 행사 삭제");
+  deleteButton.addEventListener("click", function () {
+    handleDeleteEvent(event);
+  });
+  // 자주 쓰지 않는 버튼이라 펼친 칸 맨 아래에 따로 둔다
+  const footer = document.createElement("div");
+  footer.className = "detail-footer";
+  footer.appendChild(deleteButton);
+
   const td = document.createElement("td");
   td.colSpan = 7;
-  td.appendChild(detail);
+  td.append(detail, footer);
   const tr = document.createElement("tr");
   tr.className = "detail-row";
   tr.appendChild(td);
@@ -315,6 +328,26 @@ function handleUndoExpense(event, index) {
   saveEvents();
   render();
   toggleButtons.get(event).focus();
+}
+
+// 행사 하나를 지출 기록, 세부 항목과 함께 지운다. 되살릴 수 없으므로 무엇이 지워지는지 먼저 보여 준다
+function handleDeleteEvent(event) {
+  const ok = window.confirm(
+    "\"" + event.name + "\" 행사를 삭제할까요?\n\n"
+    + "예산 " + formatWon(event.budget) + ", 지출 기록 " + event.expenses.length + "개("
+    + formatWon(event.spent) + "), 세부 항목 " + event.items.length + "개가 함께 지워집니다.\n"
+    + "삭제하면 되살릴 수 없습니다."
+  );
+  if (!ok) {
+    return;
+  }
+  // events는 const라서 새 목록을 넣을 수 없으므로, 그 행사 하나만 안에서 빼낸다
+  events.splice(events.indexOf(event), 1);
+  openEvents.delete(event);
+  saveEvents();
+  render();
+  // 지운 행사의 버튼은 없어졌으므로 커서를 행사 추가 칸으로 옮긴다
+  document.getElementById("event-name").focus();
 }
 
 // 행 오른쪽의 [금액] [입력] 칸을 만든다

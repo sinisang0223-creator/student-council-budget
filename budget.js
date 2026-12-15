@@ -158,7 +158,7 @@ function addExpense(expenses, input, addedAt) {
 }
 
 // 목록에서 index번째(0부터) 하나만 뺀 새 목록을 돌려준다. 원래 목록은 바꾸지 않는다
-// 그 자리에 아무것도 없으면 똑같은 내용의 목록을 돌려준다. 지출 되돌리기, 세부 항목 삭제, 행사 삭제가 같이 쓴다
+// 그 자리에 아무것도 없으면 똑같은 내용의 목록을 돌려준다. 지출 되돌리기와 세부 항목 삭제가 같이 쓴다
 // 예: removeAt(["가", "나", "다"], 1) → ["가", "다"]
 function removeAt(list, index) {
   return list.filter(function (item, i) {

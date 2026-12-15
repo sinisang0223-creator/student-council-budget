@@ -590,6 +590,12 @@ tbody tr.detail-row:hover td {
   color: var(--color-text-secondary);
 }
 
+/* 펼친 칸 맨 아래의 "행사 삭제" */
+.detail-footer {
+  margin-top: 12px;
+  text-align: right;
+}
+
 .small-button {
   padding: 3px 9px;
   font-size: 0.82rem;
