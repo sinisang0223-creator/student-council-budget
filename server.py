@@ -20,10 +20,16 @@ API_URL = "https://openrouter.ai/api/v1/chat/completions"
 # 위에서부터 차례로 써 본다. 앞의 모델이 느리거나 실패하면 다음 모델로 넘어간다
 # :free가 붙은 모델만 적는다. 그래야 돈이 들지 않는다
 MODELS = [
-    "google/gemma-4-31b-it:free",
     "nvidia/nemotron-3.5-super-vl:free",
-    "google/gemma-4-26b-a4b-it:free",
+    "meta/muse-ember-1.1:free",
+    "google/gemma-4-31b-it:free",
 ]
+# 답하기 전에 길게 생각하는 기능을 끄거나 줄인다. 영수증은 보이는 대로 옮겨 적으면 되고, 생각이 길면 느려진다
+REASONING = {
+    "nvidia/nemotron-3.5-super-vl:free": {"enabled": False},
+    "meta/muse-ember-1.1:free": {"effort": "low"},  # 이 모델은 완전히 끌 수 없다
+    "google/gemma-4-31b-it:free": {"enabled": False},
+}
 TIMEOUT_SECONDS = 40            # 모델 하나를 기다리는 최대 시간
 RETRY_WAIT_SECONDS = 3          # 모두 실패했을 때, 첫 모델을 한 번 더 부르기 전에 쉬는 시간
 MAX_BODY_BYTES = 8 * 1024 * 1024  # 화면이 보낼 수 있는 가장 큰 크기
@@ -99,6 +105,7 @@ def ask_model(model, image, key):
         "model": model,
         "temperature": 0,
         "max_tokens": 4000,
+        "reasoning": REASONING[model],
         "response_format": {"type": "json_object"},
         "messages": [{"role": "user", "content": [
             {"type": "text", "text": PROMPT},
