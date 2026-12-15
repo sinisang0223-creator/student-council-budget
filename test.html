@@ -342,6 +342,35 @@
     check("깨진 항목만 빼고 살림", brokenHistory.length, 1);
     check("살린 항목", brokenHistory[0].savedAt, "좋은 기록");
 
+    // 영수증을 읽은 답 검사
+    function tryReceipt(extra) {
+      return checkReceipt(Object.assign({
+        readable: true, store: " 네모문구 ", date: "2026-09-18",
+        items: [{ name: "네임펜", amount: 12000 }, { name: "가위", amount: "7,470원" }], total: 19470
+      }, extra));
+    }
+    check("영수증 읽기 성공", JSON.stringify(tryReceipt({})),
+      '{"receipt":{"store":"네모문구","date":"2026-09-18","items":[{"name":"네임펜","amount":12000},'
+        + '{"name":"가위","amount":7470}],"total":19470},"warning":null,"error":null}');
+    check("흐린 영수증은 읽기 실패", checkReceipt({ readable: false }).error,
+      "읽기 실패: 글자를 알아볼 수 없습니다. 더 선명한 사진으로 다시 해 주세요.");
+    check("읽기 실패면 내용은 null", checkReceipt({ readable: false }).receipt, null);
+    check("답이 없어도 읽기 실패", checkReceipt(null).receipt, null);
+    check("가게 이름이 비면 읽기 실패", tryReceipt({ store: " " }).error, "읽기 실패: 가게 이름을 읽지 못했습니다.");
+    for (const date of ["2026-02-30", "2026-13-01", "2026.09.18", "", null]) {
+      check("잘못된 날짜 " + date, tryReceipt({ date: date }).error, "읽기 실패: 날짜를 읽지 못했습니다.");
+    }
+    check("윤년 2월 29일은 있는 날짜", isRealDate("2028-02-29"), true);
+    for (const total of [0, -5000, 1000.5, "모름", null]) {
+      check("잘못된 합계 " + total, tryReceipt({ total: total }).error, "읽기 실패: 합계를 읽지 못했습니다.");
+    }
+    check("품목이 하나도 없으면 읽기 실패", tryReceipt({ items: [] }).error, "읽기 실패: 품목을 읽지 못했습니다.");
+    check("품목 금액 0원이면 읽기 실패", tryReceipt({ items: [{ name: "가위", amount: 0 }] }).receipt, null);
+    check("품목 자리에 null이 있어도 읽기 실패", tryReceipt({ items: [null] }).receipt, null);
+    check("품목 합계가 총액과 다르면 확인 문구", tryReceipt({ total: 19000 }).warning,
+      "품목을 더하면 19,470원인데 합계는 19,000원입니다. 영수증과 비교해 주세요.");
+    check("확인 문구가 있어도 내용은 돌려줌", tryReceipt({ total: 19000 }).receipt.total, 19000);
+
     // CSV 파일 이름
     check("보통 이름은 통과", checkFileName("학생회-예산-2026-11-01"), null);
     check("공백과 괄호는 통과", checkFileName("2학기 결산 (최종)"), null);

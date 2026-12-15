@@ -850,6 +850,68 @@ function handleOpenSheets() {
   document.getElementById("sheets-help").hidden = false;
 }
 
+// "읽기" 버튼: 영수증 사진을 읽어서 결과를 보여 준다. 보여 주기만 하고 지출에는 아직 넣지 않는다
+async function handleReadReceipt(e) {
+  e.preventDefault();
+  const message = document.getElementById("receipt-message");
+  const resultBox = document.getElementById("receipt-result");
+  const button = document.getElementById("receipt-button");
+  const file = document.getElementById("receipt-file").files[0];
+  resultBox.hidden = true;
+  if (!file) {
+    message.textContent = "영수증 사진을 골라 주세요.";
+    return;
+  }
+
+  // 읽는 동안 또 누르면 무료 횟수가 낭비되므로 버튼을 막는다
+  message.textContent = "";
+  button.disabled = true;
+  button.textContent = "읽는 중… (길면 2분)";
+  const result = await readReceipt(file);
+  button.disabled = false;
+  button.textContent = "읽기";
+
+  if (result.receipt === null) {
+    message.textContent = result.error;
+    return;
+  }
+  renderReceipt(resultBox, result);
+}
+
+// 읽은 영수증을 카드로 보여 준다. 모델이 쓴 글자도 textContent로만 넣어서 글자 그대로 보이게 한다
+function renderReceipt(box, result) {
+  const title = document.createElement("h3");
+  title.textContent = result.receipt.store + " · " + result.receipt.date;
+  const list = document.createElement("ul");
+  for (const item of result.receipt.items.concat([{ name: "합계", amount: result.receipt.total }])) {
+    const name = document.createElement("span");
+    name.textContent = item.name;
+    const won = document.createElement("span");
+    won.textContent = formatWon(item.amount);
+    const li = document.createElement("li");
+    li.append(name, won);
+    list.appendChild(li);
+  }
+  const note = document.createElement("p");
+  note.className = result.warning === null ? "receipt-note" : "item-total is-mismatch";
+  note.textContent = result.warning === null ? "AI가 읽은 내용입니다. 영수증과 같은지 확인해 주세요." : "⚠ " + result.warning;
+  box.textContent = "";
+  box.append(title, list, note);
+  box.hidden = false;
+}
+
+// index.html을 두 번 눌러 열면 server.py가 없으므로 영수증 읽기만 막고 방법을 알려 준다
+function setUpReceipt() {
+  document.getElementById("receipt-form").addEventListener("submit", handleReadReceipt);
+  if (window.location.protocol === "file:") {
+    document.getElementById("receipt-file").disabled = true;
+    document.getElementById("receipt-button").disabled = true;
+    document.getElementById("receipt-message").textContent =
+      "영수증 읽기는 터미널에서 python3 server.py를 켠 뒤 http://localhost:8000 으로 열어야 쓸 수 있습니다.";
+  }
+}
+
+setUpReceipt();
 document.getElementById("add-event-form").addEventListener("submit", handleAddEvent);
 document.getElementById("export-csv").addEventListener("click", handleExportCsv);
 document.getElementById("reset-events").addEventListener("click", handleResetEvents);

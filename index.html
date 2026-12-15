@@ -54,6 +54,21 @@
       <p id="add-event-error" class="error-message" role="alert"></p>
     </section>
 
+    <!-- 영수증 읽기: server.py를 켜고 http://localhost:8000 으로 열었을 때만 쓸 수 있다 -->
+    <section>
+      <h2>영수증 읽기</h2>
+      <form id="receipt-form" class="add-form" novalidate>
+        <label class="field">
+          <span>영수증 사진 (JPG, PNG)</span>
+          <input id="receipt-file" type="file" accept="image/jpeg,image/png">
+        </label>
+        <button id="receipt-button" type="submit">읽기</button>
+      </form>
+      <p class="receipt-note">사진은 OpenRouter의 무료 AI 모델로 전송됩니다. 이름, 전화번호, 카드번호가 보이는 영수증은 올리지 마세요.</p>
+      <p id="receipt-message" class="error-message" role="alert"></p>
+      <div id="receipt-result" class="card" hidden></div>
+    </section>
+
     <!-- 행사별 표: app.js가 행사마다 한 줄씩 채운다 -->
     <section>
       <!-- 제목과 내보내기 버튼을 한 줄에 놓는다 -->
@@ -132,8 +147,9 @@
     </section>
   </main>
 
-  <!-- 순서 중요: app.js가 budget.js 함수를 쓰므로 budget.js를 먼저 불러온다 -->
+  <!-- 순서 중요: app.js가 budget.js와 receipt.js 함수를 쓰므로 둘을 먼저 불러온다 -->
   <script src="budget.js"></script>
+  <script src="receipt.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

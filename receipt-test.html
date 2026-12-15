@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>영수증 읽기 정확도 시험</title>
+  <style>
+    body { font-family: sans-serif; margin: 24px; }
+    .pass { color: #1a7f37; }
+    .fail { color: #cf222e; font-weight: bold; }
+    #summary { font-size: 1.2em; }
+    table { border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #ddd; padding: 6px 10px; text-align: left; vertical-align: top; font-size: 0.9em; }
+  </style>
+</head>
+<body>
+  <h1>영수증 읽기 정확도 시험</h1>
+  <!-- 무료 모델은 하루에 부를 수 있는 횟수가 정해져 있어서, 열기만 해서는 시작하지 않고 버튼을 눌러야 시작한다 -->
+  <p>가짜 영수증 12장을 실제 무료 모델로 읽고 정답과 비교합니다. 무료 횟수를 12번 이상 씁니다.
+    <button id="start" type="button">시작</button></p>
+  <p id="summary"></p>
+  <table>
+    <thead><tr><th>결과</th><th>영수증</th><th>읽은 내용</th><th>모델</th><th>시간</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <script src="budget.js"></script>
+  <script src="receipt.js"></script>
+  <script>
+    // 무료 모델은 1분에 부를 수 있는 횟수도 정해져 있어서 사이를 띄운다
+    const WAIT_MS = 4000;
+
+    // 정답과 다른 곳을 적은 글자를 돌려준다. 모두 맞으면 빈 글자
+    // 가게 이름, 날짜, 합계, 품목 이름과 금액이 모두 같아야 맞은 것이다. 띄어쓰기 차이만 봐준다
+    function findDifference(answer, result) {
+      if (answer.kind === "blurry") {
+        return result.receipt === null && !result.stop && result.model !== null ? "" : "읽기 실패로 나와야 함";
+      }
+      if (result.receipt === null) {
+        return result.error;
+      }
+      const flat = function (r) {
+        return [["가게", r.store], ["날짜", r.date], ["합계", r.total]].concat(r.items.map(function (item, i) {
+          return ["품목 " + (i + 1), item.name + " " + item.amount];
+        }));
+      };
+      const want = flat(answer);
+      const got = flat(result.receipt);
+      const wrong = [];
+      for (let i = 0; i < Math.max(want.length, got.length); i++) {
+        const a = want[i] ? String(want[i][1]) : "(없음)";
+        const b = got[i] ? String(got[i][1]) : "(없음)";
+        if (a.replace(/\s/g, "") !== b.replace(/\s/g, "")) {
+          wrong.push((want[i] || got[i])[0] + ": 정답 " + a + " / 읽음 " + b);
+        }
+      }
+      return wrong.join(", ");
+    }
+
+    document.getElementById("start").addEventListener("click", async function () {
+      this.disabled = true;
+      const summary = document.getElementById("summary");
+      const rows = document.getElementById("rows");
+      rows.textContent = "";
+      const answers = await (await fetch("receipts/expected.json")).json();
+      let normalPass = 0;
+      let pass = 0;
+      let done = 0;
+      let stopped = false;
+      for (const answer of answers) {
+        summary.textContent = "읽는 중: " + answer.file;
+        const started = Date.now();
+        const result = await readReceipt(await (await fetch("receipts/" + answer.file)).blob());
+        const difference = findDifference(answer, result);
+        const ok = difference === "";
+        done++;
+        if (ok) { pass++; }
+        if (ok && answer.kind === "normal") { normalPass++; }
+
+        const tr = rows.insertRow();
+        const r = result.receipt;
+        for (const text of [
+          ok ? "✅" : "❌ " + difference,
+          answer.file,
+          r === null ? result.error : r.store + " · " + r.date + " · " + formatWon(r.total) + " · 품목 " + r.items.length + "개"
+            + (result.warning ? " · ⚠ " + result.warning : ""),
+          result.model || "-",
+          ((Date.now() - started) / 1000).toFixed(1) + "초"
+        ]) {
+          tr.insertCell().textContent = text;
+        }
+        tr.cells[0].className = ok ? "pass" : "fail";
+        if (result.stop) { stopped = true; break; }
+        await new Promise(function (next) { setTimeout(next, WAIT_MS); });
+      }
+      summary.textContent = (stopped ? "중간에 멈춤 · " : "끝 · ") + "정상 영수증 " + normalPass + "/9 · 전체 "
+        + pass + "/" + done + "장 정답";
+      summary.className = !stopped && normalPass >= 8 ? "pass" : "fail";
+      this.disabled = false;
+    });
+  </script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 // 예산 계산과 입력 규칙
-// 사용률·남은 금액·상태 계산, 금액 검사, 지출 기록과 세부 항목 예산, 저장된 목록과 지난 예산안 검사, CSV 만들기, CSV 파일 이름 검사를 맡는다.
+// 사용률·남은 금액·상태 계산, 금액 검사, 지출 기록과 세부 항목 예산, 영수증을 읽은 답 검사, 저장된 목록과 지난 예산안 검사, CSV 만들기, CSV 파일 이름 검사를 맡는다.
 // 화면(HTML)과 분리해 두어서, 계산이 맞는지 test.html로 따로 확인할 수 있다.
 // 잘못된 입력이 들어오면 계산하지 않고 null을 돌려준다.
 
@@ -306,6 +306,59 @@ function parseSavedEvents(text) {
     });
   }
   return events;
+}
+
+// "2026-03-02" 모양이고 실제로 있는 날짜면 true. 예: "2026-02-30" → false, "2026.03.02" → false
+function isRealDate(text) {
+  if (typeof text !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    return false;
+  }
+  // 2월 30일처럼 없는 날짜를 넣으면 다른 날짜로 넘어가거나 잘못된 날짜가 되므로, 다시 글자로 바꿔 비교한다
+  const date = new Date(text + "T00:00:00Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text;
+}
+
+// 모델이 영수증을 읽은 답을 검사한다. 모델의 답은 틀릴 수 있으므로 그대로 믿지 않는다
+// 결과는 { receipt: 읽은 내용, warning: 확인할 점, error: 읽기 실패 이유 } 모양이다
+// - 가게 이름, 날짜, 품목, 합계 중 하나라도 없거나 규칙에 맞지 않으면 receipt는 null이고 error에 이유가 있다
+// - 품목을 더한 값이 합계와 다르면 내용은 돌려주되 warning을 붙인다 (할인 때문일 수도, 잘못 읽은 것일 수도 있다)
+// 예: { readable: true, store: "네모문구", date: "2026-09-18", items: [{ name: "가위", amount: 7470 }], total: 7470 }
+function checkReceipt(raw) {
+  function fail(reason) {
+    return { receipt: null, warning: null, error: "읽기 실패: " + reason };
+  }
+  if (typeof raw !== "object" || raw === null || raw.readable === false) {
+    return fail("글자를 알아볼 수 없습니다. 더 선명한 사진으로 다시 해 주세요.");
+  }
+  if (typeof raw.store !== "string" || raw.store.trim() === "") {
+    return fail("가게 이름을 읽지 못했습니다.");
+  }
+  if (!isRealDate(raw.date)) {
+    return fail("날짜를 읽지 못했습니다.");
+  }
+  const total = parseAmount(raw.total);
+  if (total === null) {
+    return fail("합계를 읽지 못했습니다.");
+  }
+  if (!Array.isArray(raw.items) || raw.items.length === 0) {
+    return fail("품목을 읽지 못했습니다.");
+  }
+  const items = [];
+  let sum = 0;
+  for (const item of raw.items) {
+    const amount = item === null || typeof item !== "object" ? null : parseAmount(item.amount);
+    if (amount === null || typeof item.name !== "string" || item.name.trim() === "") {
+      return fail("품목을 읽지 못했습니다.");
+    }
+    items.push({ name: item.name.trim(), amount: amount });
+    sum += amount;
+  }
+  return {
+    receipt: { store: raw.store.trim(), date: raw.date, items: items, total: total },
+    warning: sum === total ? null
+      : "품목을 더하면 " + formatWon(sum) + "인데 합계는 " + formatWon(total) + "입니다. 영수증과 비교해 주세요.",
+    error: null
+  };
 }
 
 // 지난 예산안은 최근 것부터 이 개수까지만 보관한다

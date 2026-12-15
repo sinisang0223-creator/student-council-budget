@@ -1,0 +1,243 @@
+[
+  {
+    "file": "01-snack.png",
+    "kind": "normal",
+    "store": "새싹마트 가상점",
+    "date": "2026-03-02",
+    "items": [
+      {
+        "name": "생수 500ml",
+        "amount": 20000
+      },
+      {
+        "name": "초코과자",
+        "amount": 36000
+      },
+      {
+        "name": "종이컵",
+        "amount": 12500
+      }
+    ],
+    "total": 68500
+  },
+  {
+    "file": "02-print.png",
+    "kind": "normal",
+    "store": "또박또박 인쇄소",
+    "date": "2026-03-04",
+    "items": [
+      {
+        "name": "현수막 5m",
+        "amount": 55000
+      },
+      {
+        "name": "A4 흑백 출력",
+        "amount": 10000
+      }
+    ],
+    "total": 65000
+  },
+  {
+    "file": "03-cafe.png",
+    "kind": "normal",
+    "store": "구름다방",
+    "date": "2026-03-05",
+    "items": [
+      {
+        "name": "아메리카노",
+        "amount": 30000
+      },
+      {
+        "name": "카페라떼",
+        "amount": 17500
+      },
+      {
+        "name": "유자차",
+        "amount": 11400
+      }
+    ],
+    "total": 58900
+  },
+  {
+    "file": "04-sports.png",
+    "kind": "normal",
+    "store": "달려라 체육사",
+    "date": "2026-05-11",
+    "items": [
+      {
+        "name": "배구공",
+        "amount": 58000
+      },
+      {
+        "name": "호루라기",
+        "amount": 9200
+      },
+      {
+        "name": "팀조끼",
+        "amount": 134000
+      }
+    ],
+    "total": 201200
+  },
+  {
+    "file": "05-lunch.png",
+    "kind": "normal",
+    "store": "든든김밥 상상점",
+    "date": "2026-05-12",
+    "items": [
+      {
+        "name": "참치김밥",
+        "amount": 112500
+      },
+      {
+        "name": "라면",
+        "amount": 24000
+      },
+      {
+        "name": "음료수",
+        "amount": 37500
+      }
+    ],
+    "total": 174000
+  },
+  {
+    "file": "06-stationery.png",
+    "kind": "normal",
+    "store": "네모문구",
+    "date": "2026-09-18",
+    "items": [
+      {
+        "name": "네임펜",
+        "amount": 12000
+      },
+      {
+        "name": "전지",
+        "amount": 10500
+      },
+      {
+        "name": "양면테이프",
+        "amount": 8940
+      },
+      {
+        "name": "가위",
+        "amount": 7470
+      }
+    ],
+    "total": 38910
+  },
+  {
+    "file": "07-rental.png",
+    "kind": "normal",
+    "store": "한마당 대여",
+    "date": "2026-09-21",
+    "items": [
+      {
+        "name": "천막 대여",
+        "amount": 160000
+      },
+      {
+        "name": "접이식 의자",
+        "amount": 45000
+      }
+    ],
+    "total": 205000
+  },
+  {
+    "file": "08-single.png",
+    "kind": "normal",
+    "store": "별빛 꽃집",
+    "date": "2026-09-23",
+    "items": [
+      {
+        "name": "축하 화분",
+        "amount": 38000
+      }
+    ],
+    "total": 38000
+  },
+  {
+    "file": "09-long.png",
+    "kind": "normal",
+    "store": "모아모아 생활관",
+    "date": "2026-09-22",
+    "items": [
+      {
+        "name": "건전지 AA",
+        "amount": 14700
+      },
+      {
+        "name": "쓰레기봉투",
+        "amount": 7900
+      },
+      {
+        "name": "물티슈",
+        "amount": 11840
+      },
+      {
+        "name": "멀티탭",
+        "amount": 25800
+      },
+      {
+        "name": "손소독제",
+        "amount": 13960
+      },
+      {
+        "name": "고무장갑",
+        "amount": 9950
+      }
+    ],
+    "total": 84150
+  },
+  {
+    "file": "10-duplicate-of-01.png",
+    "kind": "duplicate",
+    "store": "새싹마트 가상점",
+    "date": "2026-03-02",
+    "items": [
+      {
+        "name": "생수 500ml",
+        "amount": 20000
+      },
+      {
+        "name": "초코과자",
+        "amount": 36000
+      },
+      {
+        "name": "종이컵",
+        "amount": 12500
+      }
+    ],
+    "total": 68500,
+    "same_as": "01-snack.png"
+  },
+  {
+    "file": "11-over-budget.png",
+    "kind": "over-budget",
+    "store": "으뜸 기념품",
+    "date": "2026-03-06",
+    "items": [
+      {
+        "name": "로고 텀블러",
+        "amount": 320000
+      }
+    ],
+    "total": 320000
+  },
+  {
+    "file": "12-blurry.png",
+    "kind": "blurry",
+    "store": "안개식당",
+    "date": "2026-05-13",
+    "items": [
+      {
+        "name": "비빔밥",
+        "amount": 64000
+      },
+      {
+        "name": "된장찌개",
+        "amount": 30000
+      }
+    ],
+    "total": 94000
+  }
+]
