@@ -318,7 +318,9 @@ function makeDetailGroup(title, isEmpty, emptyText) {
 function makeItemList(event) {
   const parts = makeDetailGroup("세부 항목 예산", event.items.length === 0, "아직 세부 항목이 없습니다.");
   event.items.forEach(function (item, i) {
-    parts.list.appendChild(makeDetailLine(item.name, item.budget, "삭제", item.name + " 항목 삭제",
+    const spent = sumItemSpent(event, item.name);
+    const label = spent > 0 ? item.name + " · " + formatWon(spent) + " 씀" : item.name;
+    parts.list.appendChild(makeDetailLine(label, item.budget, "삭제", item.name + " 항목 삭제",
       function () {
         handleDeleteItem(event, i);
       }));
@@ -419,7 +421,11 @@ function handleDeleteItem(event, index) {
 }
 
 // 지출 기록의 왼쪽 글자. 예전 저장 내용에서 바꾼 기록은 시각을 모르므로 따로 적는다
+// 영수증으로 넣은 지출은 "2026-03-02 새싹마트 (다과)"처럼 영수증 날짜, 가게, 세부 항목을 보여 준다
 function expenseLabel(expense) {
+  if (expense.store) {
+    return expense.date + " " + expense.store + (expense.item ? " (" + expense.item + ")" : "");
+  }
   return expense.addedAt === "" ? "이전 지출 합계" : expense.addedAt;
 }
 
@@ -850,7 +856,7 @@ function handleOpenSheets() {
   document.getElementById("sheets-help").hidden = false;
 }
 
-// "읽기" 버튼: 영수증 사진을 읽어서 결과를 보여 준다. 보여 주기만 하고 지출에는 아직 넣지 않는다
+// "읽기" 버튼: 영수증 사진을 읽고, 어느 행사의 지출인지 판단해서 보여 준다. 승인 전에는 지출에 넣지 않는다
 async function handleReadReceipt(e) {
   e.preventDefault();
   const message = document.getElementById("receipt-message");
@@ -858,6 +864,7 @@ async function handleReadReceipt(e) {
   const button = document.getElementById("receipt-button");
   const file = document.getElementById("receipt-file").files[0];
   resultBox.hidden = true;
+  document.getElementById("receipt-decision").hidden = true;
   if (!file) {
     message.textContent = "영수증 사진을 골라 주세요.";
     return;
@@ -868,14 +875,164 @@ async function handleReadReceipt(e) {
   button.disabled = true;
   button.textContent = "읽는 중… (길면 2분)";
   const result = await readReceipt(file);
-  button.disabled = false;
-  button.textContent = "읽기";
-
   if (result.receipt === null) {
     message.textContent = result.error;
+  } else {
+    renderReceipt(resultBox, result);
+    button.textContent = "행사 고르는 중…";
+    await startDecision(result.receipt, result.warning);
+  }
+  button.disabled = false;
+  button.textContent = "읽기";
+}
+
+// 읽은 영수증을 어떻게 할지 판단을 시작한다
+// 중복은 AI에게 묻지 않아도 알 수 있으므로 먼저 찾는다. 무료 횟수도 아낀다
+async function startDecision(receipt, warning) {
+  if (events.length === 0) {
+    document.getElementById("receipt-message").textContent = "행사가 없어서 지출을 넣을 곳이 없습니다. 행사를 먼저 추가해 주세요.";
     return;
   }
-  renderReceipt(resultBox, result);
+  let asked = { choice: null, error: null };
+  if (findDuplicate(events, receipt) === null) {
+    asked = await chooseEvent(events, receipt);
+  }
+  const decision = decideReceipt(events, receipt, asked.choice);
+  if (warning !== null && decision.action === "제안") {
+    // 품목과 합계가 맞지 않으면 잘못 읽었을 수 있으므로 바로 제안하지 않는다
+    decision.action = "질문";
+    decision.reasons.push("품목과 합계가 맞지 않습니다. 금액을 영수증과 비교해 주세요.");
+  }
+  if (asked.error !== null) {
+    decision.reasons.push("AI가 답하지 못했습니다(" + asked.error + ") 직접 골라 주세요.");
+  } else if (asked.choice !== null && typeof asked.choice.reason === "string") {
+    decision.aiReason = asked.choice.reason;
+  }
+  renderDecision(receipt, decision);
+}
+
+// 판단마다 쓰는 색. 행사 상태와 같은 색을 쓴다
+const actionClass = {
+  "제안": "status-ok",
+  "질문": "status-warn",
+  "보류": "status-over"
+};
+
+// 고르는 칸 하나를 만든다. 첫 줄은 아직 고르지 않았다는 뜻의 빈 값이다
+function makeSelect(label, emptyText, names, selected) {
+  const select = document.createElement("select");
+  select.append(new Option(emptyText, ""));
+  for (const name of names) {
+    select.append(new Option(name, name));
+  }
+  select.value = selected === null ? "" : selected;
+  const text = document.createElement("span");
+  text.textContent = label;
+  const field = document.createElement("label");
+  field.className = "field";
+  field.append(text, select);
+  return { field: field, select: select };
+}
+
+// 판단 카드: [제안] 이유, 행사와 세부 항목 고르는 칸, 승인 버튼
+// 사람이 행사나 항목을 바꾸면 중복과 예산 초과를 다시 계산해서 카드를 새로 그린다
+function renderDecision(receipt, decision) {
+  const box = document.getElementById("receipt-decision");
+  box.textContent = "";
+
+  const badge = document.createElement("span");
+  badge.className = "status " + actionClass[decision.action];
+  badge.textContent = decision.action;
+  const title = document.createElement("h3");
+  title.append(badge, " " + {
+    "제안": "이렇게 넣을까요?",
+    "질문": "확인이 필요합니다",
+    "보류": "넣기 전에 꼭 확인해 주세요"
+  }[decision.action]);
+  box.append(title);
+  if (decision.reasons.length > 0) {
+    const list = document.createElement("ul");
+    for (const reason of decision.reasons) {
+      const li = document.createElement("li");
+      li.textContent = reason;
+      list.append(li);
+    }
+    box.append(list);
+  }
+  if (decision.aiReason) {
+    const note = document.createElement("p");
+    note.className = "receipt-note";
+    note.textContent = "AI가 고른 이유: " + decision.aiReason;
+    box.append(note);
+  }
+
+  const event = findByName(events, decision.event);
+  const eventField = makeSelect("행사", "행사를 골라 주세요",
+    events.map(function (one) { return one.name; }), decision.event);
+  const itemField = makeSelect("세부 항목", "세부 항목 없음",
+    event === null ? [] : event.items.map(function (one) { return one.name; }), decision.item);
+  eventField.select.addEventListener("change", function () {
+    redecide(receipt, eventField.select.value, "");
+  });
+  itemField.select.addEventListener("change", function () {
+    redecide(receipt, eventField.select.value, itemField.select.value);
+  });
+
+  const approve = document.createElement("button");
+  approve.type = "button";
+  approve.textContent = decision.action === "보류" ? "확인했고, 그래도 넣기" : "승인하고 지출에 넣기";
+  // 행사를 고르기 전에는 넣을 곳이 없으므로 누를 수 없다
+  approve.disabled = event === null;
+  approve.addEventListener("click", function () {
+    handleApprove(receipt, decision);
+  });
+  const reject = document.createElement("button");
+  reject.type = "button";
+  reject.className = "secondary-button";
+  reject.textContent = "넣지 않기";
+  reject.addEventListener("click", function () {
+    closeDecision("지출에 넣지 않았습니다.");
+  });
+
+  const form = document.createElement("div");
+  form.className = "add-form";
+  form.append(eventField.field, itemField.field, approve, reject);
+  box.append(form);
+  box.hidden = false;
+}
+
+// 사람이 직접 고른 행사와 항목으로 다시 판단한다. 사람이 골랐으므로 확실한 것으로 본다(sure: true)
+function redecide(receipt, eventName, itemName) {
+  renderDecision(receipt, decideReceipt(events, receipt, { event: eventName, item: itemName, sure: true }));
+}
+
+// 승인 버튼: 사람이 눌러야만 지출에 들어간다
+function handleApprove(receipt, decision) {
+  const event = findByName(events, decision.event);
+  // 카드를 띄워 둔 사이에 그 행사나 항목을 지웠거나 지출을 더 넣었을 수 있으므로, 넣기 직전에 다시 판단한다
+  const now = decideReceipt(events, receipt, { event: decision.event, item: decision.item, sure: true });
+  const isSame = now.event === decision.event && now.item === decision.item;
+  const isNewProblem = now.action === "보류" && decision.action !== "보류";
+  if (event === null || !isSame || isNewProblem) {
+    renderDecision(receipt, now);
+    return;
+  }
+  const result = addExpense(event.expenses, receipt.total, nowText(),
+    { store: receipt.store, date: receipt.date, item: decision.item || "" });
+  event.expenses = result.expenses;
+  event.spent = result.spent;
+  saveEvents();
+  openEvents.add(event);
+  render();
+  closeDecision(event.name + "에 " + formatWon(receipt.total) + "을 넣었습니다. 잘못 넣었다면 지출 기록에서 되돌릴 수 있습니다.");
+}
+
+// 판단이 끝나면 버튼을 없애고 결과 한 줄만 남긴다. 같은 영수증을 두 번 승인하지 못하게 한다
+function closeDecision(text) {
+  const box = document.getElementById("receipt-decision");
+  box.textContent = text;
+  document.getElementById("receipt-result").hidden = true;
+  document.getElementById("receipt-file").value = "";
 }
 
 // 읽은 영수증을 카드로 보여 준다. 모델이 쓴 글자도 textContent로만 넣어서 글자 그대로 보이게 한다

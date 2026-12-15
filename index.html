@@ -67,6 +67,8 @@
       <p class="receipt-note">사진은 OpenRouter의 무료 AI 모델로 전송됩니다. 이름, 전화번호, 카드번호가 보이는 영수증은 올리지 마세요.</p>
       <p id="receipt-message" class="error-message" role="alert"></p>
       <div id="receipt-result" class="card" hidden></div>
+      <!-- 판단 결과(제안·질문·보류)와 승인 버튼: app.js가 채운다. 승인을 누르기 전에는 지출에 들어가지 않는다 -->
+      <div id="receipt-decision" class="card" role="status" hidden></div>
     </section>
 
     <!-- 행사별 표: app.js가 행사마다 한 줄씩 채운다 -->

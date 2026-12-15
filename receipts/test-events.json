@@ -1,0 +1,11 @@
+[
+  { "name": "신입생 환영회", "budget": 500000, "spent": 20000,
+    "items": [{ "name": "다과", "budget": 200000 }, { "name": "홍보물", "budget": 100000 }, { "name": "기념품", "budget": 200000 }],
+    "expenses": [{ "amount": 20000, "addedAt": "2026-03-01 11:00", "item": "홍보물" }] },
+  { "name": "체육대회", "budget": 500000, "spent": 20000,
+    "items": [{ "name": "체육용품", "budget": 250000 }, { "name": "식비", "budget": 250000 }],
+    "expenses": [{ "amount": 20000, "addedAt": "2026-05-10 11:00", "item": "체육용품" }] },
+  { "name": "학과 축제 부스", "budget": 400000, "spent": 10000,
+    "items": [{ "name": "천막·의자 대여", "budget": 220000 }, { "name": "운영 물품", "budget": 180000 }],
+    "expenses": [{ "amount": 10000, "addedAt": "2026-09-17 11:00", "item": "운영 물품" }] }
+]

@@ -18,7 +18,12 @@
         "amount": 12500
       }
     ],
-    "total": 68500
+    "total": 68500,
+    "event": "신입생 환영회",
+    "item": "다과",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "02-print.png",
@@ -35,7 +40,12 @@
         "amount": 10000
       }
     ],
-    "total": 65000
+    "total": 65000,
+    "event": "신입생 환영회",
+    "item": "홍보물",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "03-cafe.png",
@@ -56,7 +66,12 @@
         "amount": 11400
       }
     ],
-    "total": 58900
+    "total": 58900,
+    "event": "신입생 환영회",
+    "item": "다과",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "04-sports.png",
@@ -77,7 +92,12 @@
         "amount": 134000
       }
     ],
-    "total": 201200
+    "total": 201200,
+    "event": "체육대회",
+    "item": "체육용품",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "05-lunch.png",
@@ -98,7 +118,12 @@
         "amount": 37500
       }
     ],
-    "total": 174000
+    "total": 174000,
+    "event": "체육대회",
+    "item": "식비",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "06-stationery.png",
@@ -123,7 +148,12 @@
         "amount": 7470
       }
     ],
-    "total": 38910
+    "total": 38910,
+    "event": "학과 축제 부스",
+    "item": "운영 물품",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "07-rental.png",
@@ -140,7 +170,12 @@
         "amount": 45000
       }
     ],
-    "total": 205000
+    "total": 205000,
+    "event": "학과 축제 부스",
+    "item": "천막·의자 대여",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "08-single.png",
@@ -153,7 +188,13 @@
         "amount": 38000
       }
     ],
-    "total": 38000
+    "total": 38000,
+    "event": "학과 축제 부스",
+    "item": "운영 물품",
+    "actions": [
+      "제안",
+      "질문"
+    ]
   },
   {
     "file": "09-long.png",
@@ -186,7 +227,12 @@
         "amount": 9950
       }
     ],
-    "total": 84150
+    "total": 84150,
+    "event": "학과 축제 부스",
+    "item": "운영 물품",
+    "actions": [
+      "제안"
+    ]
   },
   {
     "file": "10-duplicate-of-01.png",
@@ -208,7 +254,12 @@
       }
     ],
     "total": 68500,
-    "same_as": "01-snack.png"
+    "same_as": "01-snack.png",
+    "event": "신입생 환영회",
+    "item": "다과",
+    "actions": [
+      "보류"
+    ]
   },
   {
     "file": "11-over-budget.png",
@@ -221,7 +272,12 @@
         "amount": 320000
       }
     ],
-    "total": 320000
+    "total": 320000,
+    "event": "신입생 환영회",
+    "item": "기념품",
+    "actions": [
+      "보류"
+    ]
   },
   {
     "file": "12-blurry.png",

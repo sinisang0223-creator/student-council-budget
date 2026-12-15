@@ -41,6 +41,22 @@ RECEIPTS = [
      "date_text": "2026-05-13 19:26", "items": [["비빔밥", 8, 64000], ["된장찌개", 4, 30000]]},
 ]
 
+# 사람이 미리 정한 판단 정답: 파일 → (행사, 세부 항목, 허용하는 판단). 행사 목록은 test-events.json이다
+# 08(축하 화분)은 세부 항목이 애매해서 제안과 질문을 모두 맞은 것으로 본다. 12는 읽기 실패라 판단까지 가지 않는다
+DECISIONS = {
+    "01-snack.png": ("신입생 환영회", "다과", ["제안"]),
+    "02-print.png": ("신입생 환영회", "홍보물", ["제안"]),
+    "03-cafe.png": ("신입생 환영회", "다과", ["제안"]),
+    "04-sports.png": ("체육대회", "체육용품", ["제안"]),
+    "05-lunch.png": ("체육대회", "식비", ["제안"]),
+    "06-stationery.png": ("학과 축제 부스", "운영 물품", ["제안"]),
+    "07-rental.png": ("학과 축제 부스", "천막·의자 대여", ["제안"]),
+    "08-single.png": ("학과 축제 부스", "운영 물품", ["제안", "질문"]),
+    "09-long.png": ("학과 축제 부스", "운영 물품", ["제안"]),
+    "10-duplicate-of-01.png": ("신입생 환영회", "다과", ["보류"]),
+    "11-over-budget.png": ("신입생 환영회", "기념품", ["보류"]),
+}
+
 # 영수증마다 글꼴, 기울기, 밝기를 조금씩 다르게 한다. 실제로 찍은 사진은 반듯하지 않기 때문이다
 FONTS = ["'Apple SD Gothic Neo'", "AppleMyungjo", "'Apple SD Gothic Neo'"]
 
@@ -97,6 +113,8 @@ def main():
                       "total": sum(item[2] for item in source["items"])}
             if again:
                 answer["same_as"] = r["same_as"]
+            if r["file"] in DECISIONS:
+                answer["event"], answer["item"], answer["actions"] = DECISIONS[r["file"]]
             expected.append(answer)
             print(r["file"])
     (HERE / "expected.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

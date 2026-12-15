@@ -16,10 +16,12 @@
   <h1>영수증 읽기 정확도 시험</h1>
   <!-- 무료 모델은 하루에 부를 수 있는 횟수가 정해져 있어서, 열기만 해서는 시작하지 않고 버튼을 눌러야 시작한다 -->
   <p>가짜 영수증 12장을 실제 무료 모델로 읽고 정답과 비교합니다. 무료 횟수를 12번 이상 씁니다.
-    <button id="start" type="button">시작</button></p>
+    <button id="start" type="button">읽기 시험 시작</button></p>
+  <p>읽기가 모두 맞았다고 치고, 어느 행사의 지출인지와 제안·질문·보류를 정답과 비교합니다. "제안"은 승인한 것으로 보고 다음으로 넘어갑니다. 무료 횟수를 10번 이상 씁니다.
+    <button id="start-decide" type="button">판단 시험 시작</button></p>
   <p id="summary"></p>
   <table>
-    <thead><tr><th>결과</th><th>영수증</th><th>읽은 내용</th><th>모델</th><th>시간</th></tr></thead>
+    <thead><tr><th>결과</th><th>영수증</th><th>읽은 내용 / 판단</th><th>모델</th><th>시간</th></tr></thead>
     <tbody id="rows"></tbody>
   </table>
 
@@ -56,11 +58,71 @@
       return wrong.join(", ");
     }
 
+    // 표에 한 줄 넣는다
+    function addRow(ok, difference, file, text, model, started) {
+      const tr = document.getElementById("rows").insertRow();
+      for (const cell of [ok ? "✅" : "❌ " + difference, file, text, model || "-",
+        ((Date.now() - started) / 1000).toFixed(1) + "초"]) {
+        tr.insertCell().textContent = cell;
+      }
+      tr.cells[0].className = ok ? "pass" : "fail";
+    }
+
+    // 판단 시험. 앱과 똑같이 중복은 AI에게 묻기 전에 먼저 찾는다
+    document.getElementById("start-decide").addEventListener("click", async function () {
+      this.disabled = true;
+      const summary = document.getElementById("summary");
+      document.getElementById("rows").textContent = "";
+      const answers = (await (await fetch("receipts/expected.json")).json()).filter(function (answer) {
+        return answer.actions !== undefined;
+      });
+      const events = parseSavedEvents(await (await fetch("receipts/test-events.json")).text());
+      let pass = 0;
+      let wrongProposal = 0;
+      for (const answer of answers) {
+        summary.textContent = "판단하는 중: " + answer.file;
+        const started = Date.now();
+        const receipt = checkReceipt(answer).receipt;
+        const asked = findDuplicate(events, receipt) === null
+          ? await chooseEvent(events, receipt) : { choice: null, model: "(AI에게 묻지 않음)", error: null };
+        const result = decideReceipt(events, receipt, asked.choice);
+        const wrong = [];
+        if (!answer.actions.includes(result.action)) {
+          wrong.push("판단: 정답 " + answer.actions.join("/") + " / 실제 " + result.action);
+        }
+        // 중복은 행사를 고르지 않으므로 행사 비교를 하지 않는다. 질문은 사람이 고를 것이므로 역시 보지 않는다
+        if (asked.choice !== null && result.action !== "질문"
+          && (result.event !== answer.event || result.item !== answer.item)) {
+          wrong.push("정답 " + answer.event + " > " + answer.item);
+          if (result.action === "제안") { wrongProposal++; }
+        }
+        if (wrong.length === 0) { pass++; }
+        addRow(wrong.length === 0, wrong.join(", "), answer.file,
+          result.action + " · " + (result.event || "행사 모름") + " > " + (result.item || "-")
+            + (result.reasons.length > 0 ? " · " + result.reasons.join(" ") : "")
+            + (asked.choice && asked.choice.reason ? " · AI: " + asked.choice.reason : "")
+            + (asked.error ? " · " + asked.error : ""),
+          asked.model, started);
+        if (result.action === "제안") {
+          const event = findByName(events, result.event);
+          const added = addExpense(event.expenses, receipt.total, "",
+            { store: receipt.store, date: receipt.date, item: result.item || "" });
+          event.expenses = added.expenses;
+          event.spent = added.spent;
+        }
+        if (asked.model !== "(AI에게 묻지 않음)") {
+          await new Promise(function (next) { setTimeout(next, WAIT_MS); });
+        }
+      }
+      summary.textContent = "끝 · 판단 " + pass + "/" + answers.length + " 정답 · 잘못된 행사로 제안 " + wrongProposal + "건";
+      summary.className = pass >= 9 && wrongProposal === 0 ? "pass" : "fail";
+      this.disabled = false;
+    });
+
     document.getElementById("start").addEventListener("click", async function () {
       this.disabled = true;
       const summary = document.getElementById("summary");
-      const rows = document.getElementById("rows");
-      rows.textContent = "";
+      document.getElementById("rows").textContent = "";
       const answers = await (await fetch("receipts/expected.json")).json();
       let normalPass = 0;
       let pass = 0;
@@ -76,19 +138,11 @@
         if (ok) { pass++; }
         if (ok && answer.kind === "normal") { normalPass++; }
 
-        const tr = rows.insertRow();
         const r = result.receipt;
-        for (const text of [
-          ok ? "✅" : "❌ " + difference,
-          answer.file,
+        addRow(ok, difference, answer.file,
           r === null ? result.error : r.store + " · " + r.date + " · " + formatWon(r.total) + " · 품목 " + r.items.length + "개"
             + (result.warning ? " · ⚠ " + result.warning : ""),
-          result.model || "-",
-          ((Date.now() - started) / 1000).toFixed(1) + "초"
-        ]) {
-          tr.insertCell().textContent = text;
-        }
-        tr.cells[0].className = ok ? "pass" : "fail";
+          result.model, started);
         if (result.stop) { stopped = true; break; }
         await new Promise(function (next) { setTimeout(next, WAIT_MS); });
       }
