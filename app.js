@@ -1,12 +1,16 @@
 // 화면 채우기와 버튼 동작
-// 화면 그리기, 행사 추가·지출 입력·지출 되돌리기·행사 삭제 처리, 브라우저 저장과 불러오기, CSV 내려받기를 맡는다.
+// 화면 그리기, 행사 추가·지출 입력·지출 되돌리기·세부 항목·행사 삭제 처리, 브라우저 저장과 불러오기, CSV 내려받기를 맡는다.
 // 계산과 검사는 budget.js 함수에 맡기고, 여기서는 그 결과를 화면에 넣기만 한다.
 
 // 가짜 예시 데이터 (실제 행사·사람 정보 아님). 저장된 목록이 없을 때 보여 준다
 const sampleEvents = [
   {
     name: "신입생 환영회", budget: 800000, spent: 667200,
-    items: [],
+    items: [
+      { name: "대관료", budget: 350000 },
+      { name: "다과", budget: 250000 },
+      { name: "기념품", budget: 200000 }
+    ],
     expenses: [
       { amount: 450000, addedAt: "2026-03-02 10:20" },
       { amount: 217200, addedAt: "2026-03-04 18:05" }
@@ -14,7 +18,12 @@ const sampleEvents = [
   },
   {
     name: "체육대회", budget: 1200000, spent: 1200000,
-    items: [],
+    // 합계가 1,100,000원이라 행사 예산과 다르다. "합계 다름" 경고를 보여 주는 예시다
+    items: [
+      { name: "운동장 대여", budget: 500000 },
+      { name: "상품", budget: 400000 },
+      { name: "음료", budget: 200000 }
+    ],
     expenses: [
       { amount: 700000, addedAt: "2026-05-11 09:30" },
       { amount: 500000, addedAt: "2026-05-13 14:10" }
@@ -170,6 +179,9 @@ let toggleButtons = new Map();
 // Set은 같은 것을 두 번 넣지 않는 상자다. 저장하지 않으므로 새로고침하면 모두 접힌다
 const openEvents = new Set();
 
+// 행사마다 세부 항목 이름 칸을 기억해 둔다. 항목을 연달아 넣기 편하게 커서를 돌려놓을 때 쓴다
+let itemNameInputs = new Map();
+
 // 행사 목록으로 표를 채운다
 function renderEvents() {
   const tbody = document.getElementById("event-rows");
@@ -177,6 +189,7 @@ function renderEvents() {
   tbody.textContent = "";
   spendInputs = new Map();
   toggleButtons = new Map();
+  itemNameInputs = new Map();
 
   if (events.length === 0) {
     renderEmptyRow(tbody);
@@ -225,6 +238,13 @@ function makeNameCell(event) {
 
   const td = document.createElement("td");
   td.appendChild(button);
+  // 접어 둔 상태에서도 알 수 있게, 세부 합계가 행사 예산과 다르면 행사명 아래에 표시한다
+  if (compareItems(event.budget, event.items).isMismatch) {
+    const badge = document.createElement("span");
+    badge.className = "mismatch-badge";
+    badge.textContent = "⚠ 세부 합계 다름";
+    td.appendChild(badge);
+  }
   return td;
 }
 
@@ -232,7 +252,7 @@ function makeNameCell(event) {
 function makeDetailRow(event) {
   const detail = document.createElement("div");
   detail.className = "detail";
-  detail.appendChild(makeExpenseList(event));
+  detail.append(makeItemList(event), makeExpenseList(event));
 
   const deleteButton = document.createElement("button");
   deleteButton.type = "button";
@@ -292,6 +312,110 @@ function makeDetailGroup(title, isEmpty, emptyText) {
   group.className = "detail-group";
   group.append(heading, list);
   return { group: group, list: list };
+}
+
+// "세부 항목 예산" 묶음: 항목 목록, 합계와 경고, 항목 추가 칸
+function makeItemList(event) {
+  const parts = makeDetailGroup("세부 항목 예산", event.items.length === 0, "아직 세부 항목이 없습니다.");
+  event.items.forEach(function (item, i) {
+    parts.list.appendChild(makeDetailLine(item.name, item.budget, "삭제", item.name + " 항목 삭제",
+      function () {
+        handleDeleteItem(event, i);
+      }));
+  });
+  if (event.items.length > 0) {
+    parts.group.appendChild(makeItemTotal(event));
+  }
+  parts.group.appendChild(makeItemForm(event));
+  return parts.group;
+}
+
+// 세부 항목의 합계 한 줄. 행사 예산과 다르면 얼마나 다른지 노란 경고로 보여 준다
+// 나누는 중일 수도 있으므로 저장을 막지는 않고 알려 주기만 한다
+function makeItemTotal(event) {
+  const result = compareItems(event.budget, event.items);
+  const p = document.createElement("p");
+  p.className = result.isMismatch ? "item-total is-mismatch" : "item-total";
+  p.textContent = "세부 합계 " + formatWon(result.total) + " / 행사 예산 " + formatWon(event.budget);
+  if (result.isMismatch) {
+    const gap = formatWon(Math.abs(result.difference));
+    p.textContent = "⚠ " + p.textContent
+      + (result.difference > 0 ? " · " + gap + " 적습니다" : " · " + gap + " 많습니다");
+  } else {
+    p.textContent = "✓ " + p.textContent;
+  }
+  return p;
+}
+
+// 세부 항목 추가 칸: [항목 이름] [금액] [추가]
+function makeItemForm(event) {
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.className = "item-name-input";
+  nameInput.placeholder = "예: 간식";
+  nameInput.setAttribute("aria-label", event.name + " 세부 항목 이름");
+  itemNameInputs.set(event, nameInput);
+
+  const budgetInput = document.createElement("input");
+  budgetInput.type = "text";
+  budgetInput.inputMode = "numeric";
+  budgetInput.placeholder = "예산";
+  budgetInput.setAttribute("aria-label", event.name + " 세부 항목 예산");
+
+  const button = document.createElement("button");
+  button.type = "submit";
+  button.textContent = "추가";
+
+  const form = document.createElement("form");
+  form.className = "spend-form";
+  form.noValidate = true;
+  form.append(nameInput, budgetInput, button);
+
+  const errorMessage = document.createElement("p");
+  errorMessage.className = "error-message";
+  errorMessage.setAttribute("role", "alert");
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    handleAddItem(event, nameInput, budgetInput, errorMessage);
+  });
+
+  const wrap = document.createElement("div");
+  wrap.append(form, errorMessage);
+  return wrap;
+}
+
+// 세부 항목을 추가한다. 검사 순서와 문구는 행사 추가와 같다
+function handleAddItem(event, nameInput, budgetInput, errorMessage) {
+  const name = nameInput.value.trim();
+  if (name === "") {
+    errorMessage.textContent = "항목 이름을 입력해 주세요.";
+    nameInput.focus();
+    return;
+  }
+  if (hasEventName(event.items, name)) {
+    errorMessage.textContent = "이미 있는 항목 이름입니다.";
+    nameInput.focus();
+    return;
+  }
+  const result = checkAmount(budgetInput.value);
+  if (result.error !== null) {
+    errorMessage.textContent = "예산: " + result.error;
+    budgetInput.focus();
+    return;
+  }
+  event.items.push({ name: name, budget: result.amount });
+  saveEvents();
+  render();
+  itemNameInputs.get(event).focus();
+}
+
+// 세부 항목 하나를 지운다. 이름과 금액뿐이라 다시 넣기 쉬우므로 확인창 없이 바로 지운다
+// 행사 예산과 지출은 바뀌지 않는다
+function handleDeleteItem(event, index) {
+  event.items = removeAt(event.items, index);
+  saveEvents();
+  render();
+  toggleButtons.get(event).focus();
 }
 
 // 지출 기록의 왼쪽 글자. 예전 저장 내용에서 바꾼 기록은 시각을 모르므로 따로 적는다
