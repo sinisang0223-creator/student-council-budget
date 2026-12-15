@@ -123,6 +123,31 @@ class ServerTest(unittest.TestCase):
             code, answer = self.read(stop)
             self.assertEqual((code, answer["stop"], len(FakeOpenRouter.calls)), (503, True, 1))
 
+    def choose(self, *plan, **body):
+        FakeOpenRouter.plan = list(plan)
+        sent = {"receipt": GOOD, "events": [{"name": "체육대회", "items": ["상품"], "spent_dates": []}]}
+        sent.update(body)
+        code, text = self.request("POST", "/api/choose", json.dumps(sent))
+        return code, json.loads(text)
+
+    def test_행사_고르기는_AI의_답을_그대로_돌려준다(self):
+        choice = {"event": "체육대회", "item": "상품", "sure": True, "reason": "공"}
+        self.assertEqual(self.choose((200, json.dumps(choice))),
+                         (200, {"model": server.MODELS[0], "choice": choice}))
+
+    def test_고른_행사가_없다는_답도_다시_묻지_않는다(self):
+        code, answer = self.choose((200, '{"event": null, "item": null, "sure": false}'))
+        self.assertEqual((code, len(FakeOpenRouter.calls)), (200, 1))
+
+    def test_행사_칸이_없는_답은_다음_모델로_간다(self):
+        code, answer = self.choose((200, '{"sure": true}'), (200, '{"event": "체육대회"}'))
+        self.assertEqual((code, answer["model"]), (200, server.MODELS[1]))
+
+    def test_행사_목록이_없거나_너무_길면_막는다(self):
+        for bad in ({"events": []}, {"events": "체육대회"}, {"receipt": None}, {"events": ["가" * 60000]}):
+            self.assertEqual(self.choose(**bad)[0], 400)
+        self.assertEqual(FakeOpenRouter.calls, [])
+
     def test_무료_모델만_쓴다(self):
         self.assertTrue(all(model.endswith(":free") for model in server.MODELS))
 

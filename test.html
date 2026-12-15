@@ -371,6 +371,61 @@
       "품목을 더하면 19,470원인데 합계는 19,000원입니다. 영수증과 비교해 주세요.");
     check("확인 문구가 있어도 내용은 돌려줌", tryReceipt({ total: 19000 }).receipt.total, 19000);
 
+    // 영수증 판단: 제안, 질문, 보류
+    function makeTestEvents() {
+      return [
+        { name: "체육대회", budget: 100000, spent: 30000,
+          items: [{ name: "상품", budget: 50000 }, { name: "음료", budget: 50000 }],
+          expenses: [{ amount: 30000, addedAt: "", store: "달려라 체육사", date: "2026-05-11", item: "상품" }] },
+        { name: "개강총회", budget: 100000, spent: 0, items: [], expenses: [] }
+      ];
+    }
+    function tryDecide(total, choice, date) {
+      return decideReceipt(makeTestEvents(),
+        { store: "네모문구", date: date || "2026-05-12", items: [], total: total }, choice);
+    }
+    const toPrize = { event: "체육대회", item: "상품", sure: true };
+    check("확실하고 예산 안이면 제안", tryDecide(10000, toPrize).action, "제안");
+    check("제안에는 이유가 없음", tryDecide(10000, toPrize).reasons.length, 0);
+    check("세부 항목 예산을 정확히 다 써도 제안", tryDecide(20000, toPrize).action, "제안");
+    check("세부 항목 예산을 1원 넘으면 보류", tryDecide(20001, toPrize).action, "보류");
+    check("세부 항목 초과 이유", tryDecide(20001, toPrize).reasons.join(),
+      "넣으면 세부 항목 상품 예산을 1원 넘습니다.");
+    check("행사와 세부 항목을 둘 다 넘으면 이유 2개", tryDecide(70001, toPrize).reasons.length, 2);
+    check("세부 항목이 없는 행사도 제안",
+      tryDecide(100000, { event: "개강총회", item: null, sure: true }).action, "제안");
+    check("행사 예산을 1원 넘으면 보류",
+      tryDecide(100001, { event: "개강총회", item: null, sure: true }).action, "보류");
+    check("AI가 확신하지 못하면 질문", tryDecide(10000, { event: "체육대회", item: "상품", sure: false }).action, "질문");
+    check("sure가 글자 \"true\"여도 질문", tryDecide(10000, { event: "체육대회", item: "상품", sure: "true" }).action, "질문");
+    check("AI가 답하지 못하면 질문", tryDecide(10000, null).action, "질문");
+    check("없는 행사 이름을 지어내면 질문", tryDecide(10000, { event: "MT", item: "상품", sure: true }).event, null);
+    check("없는 세부 항목을 지어내면 질문", tryDecide(10000, { event: "체육대회", item: "버스", sure: true }).action, "질문");
+    check("날짜와 합계가 같으면 보류", tryDecide(30000, toPrize, "2026-05-11").action, "보류");
+    check("다른 행사로 골라도 중복을 찾음",
+      tryDecide(30000, { event: "개강총회", item: null, sure: true }, "2026-05-11").action, "보류");
+    check("AI가 답하지 못해도 중복을 찾음", tryDecide(30000, null, "2026-05-11").action, "보류");
+    check("날짜만 같으면 중복 아님", tryDecide(10000, toPrize, "2026-05-11").action, "제안");
+    check("합계만 같으면 중복 아님", findDuplicate(makeTestEvents(), { date: "2026-05-12", total: 30000 }), null);
+    check("판단은 행사 목록을 바꾸지 않음", (function () {
+      const before = makeTestEvents();
+      decideReceipt(before, { store: "가", date: "2026-05-12", items: [], total: 1 }, toPrize);
+      return JSON.stringify(before) === JSON.stringify(makeTestEvents());
+    })(), true);
+
+    // 영수증에서 온 지출의 가게, 날짜, 세부 항목
+    const fromReceipt = addExpense([], 5000, "2026-05-12 10:00",
+      { store: "네모문구", date: "2026-05-12", item: "상품", total: 999 });
+    check("가게, 날짜, 항목을 함께 저장하고 모르는 값은 버림", JSON.stringify(fromReceipt.expenses[0]),
+      '{"amount":5000,"addedAt":"2026-05-12 10:00","store":"네모문구","date":"2026-05-12","item":"상품"}');
+    check("저장했다 읽어도 가게, 날짜, 항목이 남음",
+      JSON.stringify(readOne({ expenses: fromReceipt.expenses })[0].expenses), JSON.stringify(fromReceipt.expenses));
+    check("지난 예산안에도 남음",
+      JSON.stringify(addHistory([], makeTestEvents(), "기록")[0].events[0].expenses),
+      JSON.stringify(makeTestEvents()[0].expenses));
+    check("세부 항목에 쓴 돈", sumItemSpent(makeTestEvents()[0], "상품"), 30000);
+    check("쓴 적 없는 세부 항목은 0원", sumItemSpent(makeTestEvents()[0], "음료"), 0);
+
     // CSV 파일 이름
     check("보통 이름은 통과", checkFileName("학생회-예산-2026-11-01"), null);
     check("공백과 괄호는 통과", checkFileName("2학기 결산 (최종)"), null);

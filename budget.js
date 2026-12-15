@@ -1,5 +1,5 @@
 // 예산 계산과 입력 규칙
-// 사용률·남은 금액·상태 계산, 금액 검사, 지출 기록과 세부 항목 예산, 영수증을 읽은 답 검사, 저장된 목록과 지난 예산안 검사, CSV 만들기, CSV 파일 이름 검사를 맡는다.
+// 사용률·남은 금액·상태 계산, 금액 검사, 지출 기록과 세부 항목 예산, 영수증을 읽은 답 검사와 판단(제안·질문·보류), 저장된 목록과 지난 예산안 검사, CSV 만들기, CSV 파일 이름 검사를 맡는다.
 // 화면(HTML)과 분리해 두어서, 계산이 맞는지 test.html로 따로 확인할 수 있다.
 // 잘못된 입력이 들어오면 계산하지 않고 null을 돌려준다.
 
@@ -144,16 +144,29 @@ function sumExpenses(expenses) {
   return total;
 }
 
+// 지출 기록 하나를 복사한다. 아는 값만 옮겨 담고 나머지는 버린다
+// store(가게), date(영수증 날짜), item(세부 항목)은 영수증에서 온 지출에만 있다. 없거나 비었으면 넣지 않는다
+function copyExpense(expense) {
+  const copied = { amount: expense.amount, addedAt: expense.addedAt };
+  for (const key of ["store", "date", "item"]) {
+    if (typeof expense[key] === "string" && expense[key] !== "") {
+      copied[key] = expense[key];
+    }
+  }
+  return copied;
+}
+
 // 지출 기록 목록 맨 뒤에 새 지출을 넣은 새 목록을 돌려준다. 원래 목록은 바꾸지 않는다
 // 결과는 { expenses: 새 목록, spent: 새 총 지출, error: 잘못된 이유 } 모양이다. 금액 검사는 addSpending과 같다
 // 예: addExpense([], "30,000", "2026-03-02 10:00")
 //   → { expenses: [{ amount: 30000, addedAt: "2026-03-02 10:00" }], spent: 30000, error: null }
-function addExpense(expenses, input, addedAt) {
+// 영수증에서 온 지출이면 details에 { store: 가게, date: 영수증 날짜, item: 세부 항목 이름 }을 함께 넣는다
+function addExpense(expenses, input, addedAt, details) {
   const result = addSpending(sumExpenses(expenses), input);
   if (result.error !== null) {
     return { expenses: null, spent: null, error: result.error };
   }
-  const added = { amount: checkAmount(input).amount, addedAt: addedAt };
+  const added = copyExpense(Object.assign({}, details, { amount: checkAmount(input).amount, addedAt: addedAt }));
   return { expenses: expenses.concat([added]), spent: result.spent, error: null };
 }
 
@@ -246,7 +259,10 @@ function readExpenses(list, spent) {
     if (amount === null) {
       return null;
     }
-    expenses.push({ amount: amount, addedAt: typeof item.addedAt === "string" ? item.addedAt : "" });
+    expenses.push(copyExpense(Object.assign({}, item, {
+      amount: amount,
+      addedAt: typeof item.addedAt === "string" ? item.addedAt : ""
+    })));
   }
   return expenses;
 }
@@ -361,6 +377,97 @@ function checkReceipt(raw) {
   };
 }
 
+// 행사 목록에서 이름이 같은 행사를 찾는다. 없으면 null. 세부 항목 목록에서 항목을 찾을 때도 쓴다
+function findByName(list, name) {
+  for (const one of list) {
+    if (one.name === name) {
+      return one;
+    }
+  }
+  return null;
+}
+
+// 이 영수증이 이미 지출에 들어가 있는지 찾는다. 있으면 { event, expense }, 없으면 null
+// 날짜와 합계가 모두 같으면 같은 영수증일 수 있다고 본다. 가게 이름은 AI가 한 글자씩 다르게 읽을 수 있어서 비교하지 않는다
+// 손으로 금액만 넣은 지출에는 영수증 날짜가 없으므로 찾지 못한다
+function findDuplicate(events, receipt) {
+  for (const event of events) {
+    for (const expense of event.expenses) {
+      if (expense.date === receipt.date && expense.amount === receipt.total) {
+        return { event: event, expense: expense };
+      }
+    }
+  }
+  return null;
+}
+
+// 세부 항목 하나에 지금까지 쓴 돈. 영수증으로 넣어 항목이 정해진 지출만 센다
+function sumItemSpent(event, itemName) {
+  return sumExpenses(event.expenses.filter(function (expense) {
+    return expense.item === itemName;
+  }));
+}
+
+// 이 영수증을 넣으면 예산을 넘는지 본다. 넘는 이유를 글자 목록으로 돌려준다. 넘지 않으면 빈 목록
+// 넘는지는 isOverBudget과 같은 규칙이다 (정확히 100%는 초과가 아니다)
+function findOverBudget(event, item, receipt) {
+  const reasons = [];
+  const spent = event.spent + receipt.total;
+  if (isOverBudget(event.budget, spent)) {
+    reasons.push("넣으면 " + event.name + " 예산을 " + formatWon(spent - event.budget) + " 넘습니다.");
+  }
+  if (item !== null) {
+    const itemSpent = sumItemSpent(event, item.name) + receipt.total;
+    if (isOverBudget(item.budget, itemSpent)) {
+      reasons.push("넣으면 세부 항목 " + item.name + " 예산을 " + formatWon(itemSpent - item.budget) + " 넘습니다.");
+    }
+  }
+  return reasons;
+}
+
+// 영수증을 어떻게 할지 정한다. AI가 고른 행사(choice)는 참고만 하고, 중복과 예산 초과는 여기서 직접 계산한다
+// choice는 { event: 행사 이름, item: 세부 항목 이름 또는 null, sure: 확실하면 true } 모양이다
+// 결과는 { action, event, item, reasons } 모양이다. action은 셋 중 하나다
+// - "보류": 중복이거나 예산을 넘는다
+// - "질문": 어느 행사나 세부 항목인지 확실하지 않다. 사람이 골라야 한다
+// - "제안": 문제가 없다. 그래도 사람이 승인해야 지출에 들어간다
+// 목록에 없는 행사나 항목 이름을 AI가 지어내면 고르지 않은 것으로 본다
+function decideReceipt(events, receipt, choice) {
+  const event = choice === null ? null : findByName(events, choice.event);
+  const item = event === null ? null : findByName(event.items, choice.item);
+  const result = {
+    action: "제안",
+    event: event === null ? null : event.name,
+    item: item === null ? null : item.name,
+    reasons: []
+  };
+
+  const duplicate = findDuplicate(events, receipt);
+  if (duplicate !== null) {
+    result.reasons.push("날짜와 합계가 같은 지출이 이미 있습니다: " + duplicate.event.name
+      + (duplicate.expense.store ? " · " + duplicate.expense.store : "") + " · " + formatWon(duplicate.expense.amount));
+  }
+  if (event !== null) {
+    result.reasons = result.reasons.concat(findOverBudget(event, item, receipt));
+  }
+  if (result.reasons.length > 0) {
+    result.action = "보류";
+    return result;
+  }
+
+  if (event === null) {
+    result.reasons.push("어느 행사의 지출인지 확실하지 않습니다.");
+  } else if (item === null && event.items.length > 0) {
+    result.reasons.push("어느 세부 항목인지 확실하지 않습니다.");
+  } else if (choice.sure !== true) {
+    result.reasons.push("AI가 확신하지 못했습니다. 행사와 세부 항목이 맞는지 봐 주세요.");
+  }
+  if (result.reasons.length > 0) {
+    result.action = "질문";
+  }
+  return result;
+}
+
 // 지난 예산안은 최근 것부터 이 개수까지만 보관한다
 const HISTORY_LIMIT = 10;
 
@@ -379,9 +486,7 @@ function addHistory(history, events, savedAt) {
       items: (event.items || []).map(function (item) {
         return { name: item.name, budget: item.budget };
       }),
-      expenses: (event.expenses || []).map(function (expense) {
-        return { amount: expense.amount, addedAt: expense.addedAt };
-      })
+      expenses: (event.expenses || []).map(copyExpense)
     };
   });
   return [{ savedAt: savedAt, events: copied }].concat(history).slice(0, HISTORY_LIMIT);
