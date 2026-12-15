@@ -155,7 +155,11 @@
       calcTotals([{ budget: 1000, spent: 0 }, { budget: 2000, spent: 500 }]).budget, 3000);
 
     // 저장된 목록 읽기
-    const savedText = JSON.stringify(sampleEvents);
+    const savedText = JSON.stringify([
+      { name: "체육대회", budget: 1200000, spent: 35000,
+        items: [{ name: "간식", budget: 500000 }, { name: "상품", budget: 700000 }],
+        expenses: [{ amount: 30000, addedAt: "2026-03-02 10:00" }, { amount: 5000, addedAt: "" }] }
+    ]);
     check("저장한 목록을 그대로 되돌림",
       JSON.stringify(parseSavedEvents(savedText)), savedText);
     check("지출 0원인 행사도 읽음",
@@ -182,7 +186,75 @@
         + '{"name":"개강총회","budget":"abc","spent":0}]'), null);
     check("다른 값이 섞여 있으면 버림",
       JSON.stringify(parseSavedEvents('[{"name":"체육대회","budget":1000,"spent":0,"memo":"x"}]')),
-      '[{"name":"체육대회","budget":1000,"spent":0}]');
+      '[{"name":"체육대회","budget":1000,"spent":0,"items":[],"expenses":[]}]');
+
+    // 예전 저장 내용(세부 항목과 지출 기록이 없던 때) 바꾸기
+    const oldSaved = parseSavedEvents(JSON.stringify(sampleEvents));
+    check("예전 저장 내용도 행사 3개 모두 읽음", oldSaved.length, 3);
+    check("예전 총 지출은 그대로", oldSaved[0].spent, 667200);
+    check("예전 총 지출을 기록 한 줄로 바꿈",
+      JSON.stringify(oldSaved[0].expenses), '[{"amount":667200,"addedAt":""}]');
+    check("예전 행사의 세부 항목은 빈 목록", oldSaved[0].items.length, 0);
+    check("예전 지출이 0원이면 기록도 없음",
+      parseSavedEvents('[{"name":"개강총회","budget":1000,"spent":0}]')[0].expenses.length, 0);
+    check("바꾼 뒤 다시 저장하고 읽어도 같음 (기록이 두 번 생기지 않음)",
+      JSON.stringify(parseSavedEvents(JSON.stringify(oldSaved))), JSON.stringify(oldSaved));
+    check("예전 지난 예산안도 읽음",
+      parseSavedHistory(JSON.stringify([{ savedAt: "옛 기록", events: sampleEvents }]))[0].events[2].spent, 560000);
+
+    // 저장된 세부 항목과 지출 기록 검사
+    function readOne(extra) {
+      return parseSavedEvents(JSON.stringify([
+        Object.assign({ name: "체육대회", budget: 1000, spent: 0 }, extra)
+      ]));
+    }
+    check("총 지출이 기록 합계와 다르면 기록 합계를 씀",
+      readOne({ spent: 999, expenses: [{ amount: 300, addedAt: "" }] })[0].spent, 300);
+    check("지출 기록이 목록이 아니면 null", readOne({ expenses: "abc" }), null);
+    check("지출 기록 0원이면 null", readOne({ expenses: [{ amount: 0, addedAt: "" }] }), null);
+    check("지출 기록 자리에 null이 있으면 null", readOne({ expenses: [null] }), null);
+    check("입력 시각이 없으면 빈 글자", readOne({ expenses: [{ amount: 1 }] })[0].expenses[0].addedAt, "");
+    check("세부 항목이 목록이 아니면 null", readOne({ items: {} }), null);
+    check("세부 항목 이름이 비면 null", readOne({ items: [{ name: " ", budget: 1 }] }), null);
+    check("세부 항목 예산 0원이면 null", readOne({ items: [{ name: "간식", budget: 0 }] }), null);
+    check("세부 항목 이름이 겹치면 null",
+      readOne({ items: [{ name: "간식", budget: 1 }, { name: " 간식 ", budget: 2 }] }), null);
+
+    // 지출 기록 더하기와 되돌리기
+    const oneExpense = addExpense([], "30,000원", "2026-03-02 10:00");
+    check("첫 지출 기록", JSON.stringify(oneExpense.expenses),
+      '[{"amount":30000,"addedAt":"2026-03-02 10:00"}]');
+    check("첫 지출 뒤 총 지출", oneExpense.spent, 30000);
+    const twoExpenses = addExpense(oneExpense.expenses, "5000", "2026-03-03 09:00");
+    check("두 번째 지출은 맨 뒤에", twoExpenses.expenses[1].amount, 5000);
+    check("두 번째 지출 뒤 총 지출", twoExpenses.spent, 35000);
+    check("원래 기록 목록은 바뀌지 않음", oneExpense.expenses.length, 1);
+    check("지출 기록도 0원은 막음", addExpense([], "0", "").error, "1원 이상 입력해 주세요.");
+    check("잘못된 지출이면 목록은 null", addExpense([], "abc", "").expenses, null);
+    check("기록이 없으면 합계 0", sumExpenses([]), 0);
+    check("잘못된 기록이 있으면 합계 null", sumExpenses([{ amount: -1 }]), null);
+    const undone = removeAt(twoExpenses.expenses, 0);
+    check("첫 지출만 되돌리면 두 번째만 남음", JSON.stringify(undone),
+      '[{"amount":5000,"addedAt":"2026-03-03 09:00"}]');
+    check("되돌린 뒤 총 지출", sumExpenses(undone), 5000);
+    check("마지막 하나까지 되돌리면 0원", sumExpenses(removeAt(undone, 0)), 0);
+    check("되돌리기도 원래 목록은 바꾸지 않음", twoExpenses.expenses.length, 2);
+    check("없는 자리면 아무것도 빼지 않음", removeAt(["가", "나"], 2).length, 2);
+    check("금액이 같은 지출이 둘이면 하나만 뺌", removeAt([{ amount: 1 }, { amount: 1 }], 0).length, 1);
+    check("초과였다가 지출을 되돌리면 다시 정상",
+      getStatus(30000, sumExpenses(twoExpenses.expenses)) + " → " + getStatus(30000, sumExpenses(undone)),
+      "초과 → 정상");
+
+    // 세부 항목 합계와 행사 예산 비교
+    const snackAndGift = [{ name: "간식", budget: 500000 }, { name: "상품", budget: 200000 }];
+    check("세부 합계", compareItems(800000, snackAndGift).total, 700000);
+    check("세부 합계가 적으면 경고", compareItems(800000, snackAndGift).isMismatch, true);
+    check("덜 나눈 금액은 양수", compareItems(800000, snackAndGift).difference, 100000);
+    check("세부 합계가 많아도 경고", compareItems(699999, snackAndGift).isMismatch, true);
+    check("더 나눈 금액은 음수", compareItems(699999, snackAndGift).difference, -1);
+    check("정확히 같으면 경고 없음", compareItems(700000, snackAndGift).isMismatch, false);
+    check("세부 항목이 없으면 경고 없음", compareItems(800000, []).isMismatch, false);
+    check("잘못된 항목 금액이 있으면 null", compareItems(800000, [{ name: "간식", budget: 0 }]), null);
 
     // 상태별 개수
     const sampleCounts = countStatuses(sampleEvents);
@@ -234,6 +306,11 @@
     check("보관 시각", firstHistory[0].savedAt, "2026-11-01 14:30");
     check("보관한 행사명", firstHistory[0].events[0].name, "체육대회");
     check("행사는 복사해서 넣음 (같은 상자가 아님)", firstHistory[0].events[0] === oneEvent[0], false);
+    const detailEvent = { name: "MT", budget: 1000, spent: 10,
+      items: [{ name: "버스", budget: 1000 }], expenses: [{ amount: 10, addedAt: "" }] };
+    const detailHistory = addHistory([], [detailEvent], "2026-11-01 14:30")[0].events[0];
+    check("세부 항목과 지출 기록도 보관", JSON.stringify(detailHistory), JSON.stringify(detailEvent));
+    check("세부 항목도 복사해서 넣음", detailHistory.items[0] === detailEvent.items[0], false);
     oneEvent.length = 0;
     check("지금 목록을 비워도 보관한 내용은 남음", firstHistory[0].events.length, 1);
     const secondHistory = addHistory(firstHistory, sampleEvents, "2026-11-01 15:00");

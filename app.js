@@ -1,12 +1,33 @@
 // 화면 채우기와 버튼 동작
-// 화면 그리기, 행사 추가·지출 입력 처리, 브라우저 저장과 불러오기, CSV 내려받기를 맡는다.
+// 화면 그리기, 행사 추가·지출 입력·지출 되돌리기 처리, 브라우저 저장과 불러오기, CSV 내려받기를 맡는다.
 // 계산과 검사는 budget.js 함수에 맡기고, 여기서는 그 결과를 화면에 넣기만 한다.
 
 // 가짜 예시 데이터 (실제 행사·사람 정보 아님). 저장된 목록이 없을 때 보여 준다
 const sampleEvents = [
-  { name: "신입생 환영회", budget: 800000, spent: 667200 },
-  { name: "체육대회", budget: 1200000, spent: 1200000 },
-  { name: "학과 축제 부스", budget: 500000, spent: 560000 }
+  {
+    name: "신입생 환영회", budget: 800000, spent: 667200,
+    items: [],
+    expenses: [
+      { amount: 450000, addedAt: "2026-03-02 10:20" },
+      { amount: 217200, addedAt: "2026-03-04 18:05" }
+    ]
+  },
+  {
+    name: "체육대회", budget: 1200000, spent: 1200000,
+    items: [],
+    expenses: [
+      { amount: 700000, addedAt: "2026-05-11 09:30" },
+      { amount: 500000, addedAt: "2026-05-13 14:10" }
+    ]
+  },
+  {
+    name: "학과 축제 부스", budget: 500000, spent: 560000,
+    items: [],
+    expenses: [
+      { amount: 380000, addedAt: "2026-09-21 11:00" },
+      { amount: 180000, addedAt: "2026-09-23 16:45" }
+    ]
+  }
 ];
 
 // 브라우저 저장 공간(localStorage)에서 행사 목록을 찾을 때 쓰는 이름표
@@ -142,12 +163,20 @@ function makeStatusCell(status) {
 // Map은 "행사 → 그 행사의 금액 칸"처럼 짝을 지어 저장하는 상자다
 let spendInputs = new Map();
 
+// 행사마다 "펼치기" 버튼도 기억해 둔다. 되돌리기 뒤에 커서를 돌려놓을 때 쓴다
+let toggleButtons = new Map();
+
+// 지금 펼쳐 둔 행사들. 표를 다시 그려도 펼친 상태가 유지되게 한다
+// Set은 같은 것을 두 번 넣지 않는 상자다. 저장하지 않으므로 새로고침하면 모두 접힌다
+const openEvents = new Set();
+
 // 행사 목록으로 표를 채운다
 function renderEvents() {
   const tbody = document.getElementById("event-rows");
   // 다시 그릴 때 같은 행이 두 번 들어가지 않도록 먼저 비운다
   tbody.textContent = "";
   spendInputs = new Map();
+  toggleButtons = new Map();
 
   if (events.length === 0) {
     renderEmptyRow(tbody);
@@ -159,7 +188,7 @@ function renderEvents() {
     const status = getStatus(event.budget, event.spent);
 
     const tr = document.createElement("tr");
-    tr.appendChild(makeCell(event.name));
+    tr.appendChild(makeNameCell(event));
     tr.appendChild(makeCell(formatWon(event.budget), "num"));
     tr.appendChild(makeCell(formatWon(event.spent), "num"));
     tr.appendChild(makeCell(formatWon(remaining), isOverBudget(event.budget, event.spent) ? "num negative" : "num"));
@@ -168,7 +197,124 @@ function renderEvents() {
     tr.appendChild(makeSpendCell(event, tr));
 
     tbody.appendChild(tr);
+    if (openEvents.has(event)) {
+      tbody.appendChild(makeDetailRow(event));
+    }
   }
+}
+
+// 행사명 칸을 만든다. 행사명을 누르면 바로 아래에 자세한 내용이 펼쳐지고, 다시 누르면 접힌다
+function makeNameCell(event) {
+  const isOpen = openEvents.has(event);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "toggle-button";
+  button.textContent = (isOpen ? "▾ " : "▸ ") + event.name;
+  // 화면 읽기 프로그램에 펼쳐졌는지 접혔는지 알려 준다
+  button.setAttribute("aria-expanded", String(isOpen));
+  button.addEventListener("click", function () {
+    if (openEvents.has(event)) {
+      openEvents.delete(event);
+    } else {
+      openEvents.add(event);
+    }
+    renderEvents();
+    toggleButtons.get(event).focus();
+  });
+  toggleButtons.set(event, button);
+
+  const td = document.createElement("td");
+  td.appendChild(button);
+  return td;
+}
+
+// 펼친 행사 바로 아래에 붙는 넓은 한 줄
+function makeDetailRow(event) {
+  const detail = document.createElement("div");
+  detail.className = "detail";
+  detail.appendChild(makeExpenseList(event));
+
+  const td = document.createElement("td");
+  td.colSpan = 7;
+  td.appendChild(detail);
+  const tr = document.createElement("tr");
+  tr.className = "detail-row";
+  tr.appendChild(td);
+  return tr;
+}
+
+// 펼친 칸 안의 한 줄: [왼쪽 글자] [금액] [버튼]. 버튼을 누르면 onClick을 실행한다
+function makeDetailLine(label, amount, buttonText, buttonLabel, onClick) {
+  const name = document.createElement("span");
+  name.className = "detail-name";
+  name.textContent = label;
+  const won = document.createElement("span");
+  won.className = "detail-amount";
+  won.textContent = formatWon(amount);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "danger-button small-button";
+  button.textContent = buttonText;
+  // 같은 글자의 버튼이 여러 개라서, 화면 읽기 프로그램에는 무엇의 버튼인지 알려 준다
+  button.setAttribute("aria-label", buttonLabel);
+  button.addEventListener("click", onClick);
+
+  const li = document.createElement("li");
+  li.append(name, won, button);
+  return li;
+}
+
+// 펼친 칸 안의 묶음 하나: 제목과 빈 목록을 만든다. 목록이 비었을 때 보여 줄 문구도 넣는다
+function makeDetailGroup(title, isEmpty, emptyText) {
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  const list = document.createElement("ul");
+  if (isEmpty) {
+    const li = document.createElement("li");
+    li.className = "detail-empty";
+    li.textContent = emptyText;
+    list.appendChild(li);
+  }
+  const group = document.createElement("div");
+  group.className = "detail-group";
+  group.append(heading, list);
+  return { group: group, list: list };
+}
+
+// 지출 기록의 왼쪽 글자. 예전 저장 내용에서 바꾼 기록은 시각을 모르므로 따로 적는다
+function expenseLabel(expense) {
+  return expense.addedAt === "" ? "이전 지출 합계" : expense.addedAt;
+}
+
+// "지출 기록" 묶음. 잘못 넣은 지출은 보통 방금 넣은 것이라, 최근 기록을 맨 위에 둔다
+function makeExpenseList(event) {
+  const parts = makeDetailGroup("지출 기록", event.expenses.length === 0, "아직 지출이 없습니다.");
+  for (let i = event.expenses.length - 1; i >= 0; i--) {
+    const expense = event.expenses[i];
+    parts.list.appendChild(makeDetailLine(expenseLabel(expense), expense.amount, "되돌리기",
+      expenseLabel(expense) + " " + formatWon(expense.amount) + " 지출 되돌리기",
+      function () {
+        handleUndoExpense(event, i);
+      }));
+  }
+  return parts.group;
+}
+
+// 지출 하나만 되돌린다. 다른 지출은 그대로 두고, 총 지출은 남은 기록을 다시 더해서 구한다
+function handleUndoExpense(event, index) {
+  const expense = event.expenses[index];
+  const ok = window.confirm(
+    "이 지출을 되돌릴까요?\n\n"
+    + event.name + " · " + expenseLabel(expense) + " · " + formatWon(expense.amount)
+  );
+  if (!ok) {
+    return;
+  }
+  event.expenses = removeAt(event.expenses, index);
+  event.spent = sumExpenses(event.expenses);
+  saveEvents();
+  render();
+  toggleButtons.get(event).focus();
 }
 
 // 행 오른쪽의 [금액] [입력] 칸을 만든다
@@ -204,13 +350,14 @@ function makeSpendCell(event, tr) {
 
 // 지출 입력을 검사하고, 통과하면 그 행사의 지출에 더한다
 function handleAddSpending(event, input, tr) {
-  const result = addSpending(event.spent, input.value);
+  const result = addExpense(event.expenses, input.value, nowText());
   if (result.error !== null) {
     // 잘못된 금액은 저장하지 않는다. 입력한 내용은 남겨 두어 바로 고칠 수 있게 한다
     showRowError(tr, "지출: " + result.error);
     input.focus();
     return;
   }
+  event.expenses = result.expenses;
   event.spent = result.spent;
   saveEvents();
   // 다시 그리면 입력칸과 오류 문구는 저절로 비워진다
@@ -346,7 +493,7 @@ function handleAddEvent(e) {
   }
 
   // 새 행사는 아직 지출이 없으므로 0원으로 시작한다
-  events.push({ name: name, budget: result.amount, spent: 0 });
+  events.push({ name: name, budget: result.amount, spent: 0, items: [], expenses: [] });
   saveEvents();
   render();
 
@@ -371,6 +518,12 @@ function timeText() {
   const hour = String(now.getHours()).padStart(2, "0");
   const minute = String(now.getMinutes()).padStart(2, "0");
   return hour + minute;
+}
+
+// 지금 날짜와 시각을 "2026-11-01 14:30" 모양의 글자로 만든다. 지출 기록과 지난 예산안에 쓴다
+function nowText() {
+  const time = timeText();
+  return todayText() + " " + time.slice(0, 2) + ":" + time.slice(2);
 }
 
 // 지금 행사 목록을 CSV 파일로 내려받는다. 내보내기와 백업이 같이 쓴다
@@ -448,11 +601,11 @@ function handleResetEvents() {
   downloadCsv(backupName);
 
   // 지우기 전의 목록을 지난 예산안으로 복사해 둔다. addHistory가 복사하므로 아래에서 비워도 남는다
-  const time = timeText();
-  pastBudgets = addHistory(pastBudgets, events, todayText() + " " + time.slice(0, 2) + ":" + time.slice(2));
+  pastBudgets = addHistory(pastBudgets, events, nowText());
 
   // events는 const라서 새 목록을 넣을 수 없으므로, 안의 행사를 모두 빼서 비운다
   events.length = 0;
+  openEvents.clear();
   saveEvents();
   // saveEvents가 성공하면 저장 실패 문구를 지우므로, 지난 예산안은 그 뒤에 저장한다
   saveHistory();

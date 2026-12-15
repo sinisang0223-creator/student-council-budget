@@ -528,6 +528,74 @@ tr:has(+ .error-row) td {
   border-bottom: none;
 }
 
+/* 행사명 버튼: 누르면 아래에 자세한 내용이 펼쳐진다. 표 안에서는 글자처럼 보이게 한다 */
+.toggle-button {
+  padding: 4px 6px;
+  margin-left: -6px;
+  font-weight: 600;
+  color: var(--color-text);
+  background: none;
+}
+
+.toggle-button:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+/* 펼친 칸. 옅은 바탕으로 행사 줄과 구분한다 */
+.detail-row td,
+tbody tr.detail-row:hover td {
+  background: var(--color-surface-muted);
+  white-space: normal;
+}
+
+/* 묶음을 옆으로 나란히 놓고, 좁으면 아래로 쌓는다 */
+.detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px 32px;
+}
+
+.detail h3 {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+}
+
+.detail ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.detail li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 0.9rem;
+}
+
+/* 이름이 남는 자리를 모두 차지해서 금액과 버튼이 오른쪽에 나란히 선다 */
+.detail-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail-amount {
+  white-space: nowrap;
+}
+
+.detail .detail-empty {
+  color: var(--color-text-secondary);
+}
+
+.small-button {
+  padding: 3px 9px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
 /* 휴대폰처럼 좁은 화면에서는 카드를 세로로 쌓는다 */
 @media (max-width: 600px) {
   .summary {

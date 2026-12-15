@@ -1,5 +1,5 @@
 // 예산 계산과 입력 규칙
-// 사용률·남은 금액·상태 계산, 금액 검사, 저장된 목록과 지난 예산안 검사, CSV 만들기, CSV 파일 이름 검사를 맡는다.
+// 사용률·남은 금액·상태 계산, 금액 검사, 지출 기록과 세부 항목 예산, 저장된 목록과 지난 예산안 검사, CSV 만들기, CSV 파일 이름 검사를 맡는다.
 // 화면(HTML)과 분리해 두어서, 계산이 맞는지 test.html로 따로 확인할 수 있다.
 // 잘못된 입력이 들어오면 계산하지 않고 null을 돌려준다.
 
@@ -130,7 +130,64 @@ function addSpending(currentSpent, input) {
   return { spent: current + result.amount, error: null };
 }
 
+// 지출 기록 목록의 금액을 모두 더한다. 기록이 없으면 0. 잘못된 금액이 하나라도 있으면 null
+// 예: [{ amount: 30000, addedAt: "2026-03-02 10:00" }, { amount: 5000, addedAt: "" }] → 35000
+function sumExpenses(expenses) {
+  let total = 0;
+  for (const expense of expenses) {
+    const amount = parseAmount(expense.amount);
+    if (amount === null) {
+      return null;
+    }
+    total += amount;
+  }
+  return total;
+}
+
+// 지출 기록 목록 맨 뒤에 새 지출을 넣은 새 목록을 돌려준다. 원래 목록은 바꾸지 않는다
+// 결과는 { expenses: 새 목록, spent: 새 총 지출, error: 잘못된 이유 } 모양이다. 금액 검사는 addSpending과 같다
+// 예: addExpense([], "30,000", "2026-03-02 10:00")
+//   → { expenses: [{ amount: 30000, addedAt: "2026-03-02 10:00" }], spent: 30000, error: null }
+function addExpense(expenses, input, addedAt) {
+  const result = addSpending(sumExpenses(expenses), input);
+  if (result.error !== null) {
+    return { expenses: null, spent: null, error: result.error };
+  }
+  const added = { amount: checkAmount(input).amount, addedAt: addedAt };
+  return { expenses: expenses.concat([added]), spent: result.spent, error: null };
+}
+
+// 목록에서 index번째(0부터) 하나만 뺀 새 목록을 돌려준다. 원래 목록은 바꾸지 않는다
+// 그 자리에 아무것도 없으면 똑같은 내용의 목록을 돌려준다. 지출 되돌리기, 세부 항목 삭제, 행사 삭제가 같이 쓴다
+// 예: removeAt(["가", "나", "다"], 1) → ["가", "다"]
+function removeAt(list, index) {
+  return list.filter(function (item, i) {
+    return i !== index;
+  });
+}
+
+// 세부 항목 예산의 합계를 행사 예산과 비교한다. 잘못된 금액이 있으면 null
+// 결과는 { total: 세부 합계, difference: 행사 예산 - 세부 합계, isMismatch: 다르면 true } 모양이다
+// 세부 항목을 하나도 쓰지 않는 행사는 경고할 것이 없으므로 isMismatch가 false다
+// 예: 예산 800,000원에 세부 항목 500,000원 + 200,000원 → { total: 700000, difference: 100000, isMismatch: true }
+function compareItems(budget, items) {
+  const b = parseAmount(budget);
+  if (b === null) {
+    return null;
+  }
+  let total = 0;
+  for (const item of items) {
+    const amount = parseAmount(item.budget);
+    if (amount === null) {
+      return null;
+    }
+    total += amount;
+  }
+  return { total: total, difference: b - total, isMismatch: items.length > 0 && total !== b };
+}
+
 // 행사 목록에 같은 이름의 행사가 이미 있으면 true. 앞뒤 공백은 무시하고 비교한다.
+// 한 행사 안의 세부 항목 이름이 겹치는지 볼 때도 쓴다.
 // 예: "  체육대회 "는 "체육대회"와 같은 이름으로 본다. "체육 대회"(가운데 공백)는 다른 이름이다.
 function hasEventName(events, name) {
   const target = String(name).trim();
@@ -142,10 +199,65 @@ function hasEventName(events, name) {
   return false;
 }
 
+// 저장된 세부 항목 목록을 검사한다. 없으면(예전 저장 내용) 빈 목록, 규칙에 맞지 않으면 null
+// 규칙: 이름은 비어 있지 않고 한 행사 안에서 겹치지 않음, 예산은 1원 이상
+function readItems(list) {
+  if (list === undefined) {
+    return [];
+  }
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  const items = [];
+  for (const item of list) {
+    if (typeof item !== "object" || item === null) {
+      return null;
+    }
+    if (typeof item.name !== "string" || item.name.trim() === "" || hasEventName(items, item.name)) {
+      return null;
+    }
+    const budget = parseAmount(item.budget);
+    if (budget === null) {
+      return null;
+    }
+    items.push({ name: item.name.trim(), budget: budget });
+  }
+  return items;
+}
+
+// 저장된 지출 기록을 검사한다. 규칙에 맞지 않으면 null
+// 예전에는 총 지출(spent)만 저장하고 하나하나의 기록이 없었다. 그때 내용이면 총 지출을 기록 한 줄로 바꾼다
+// 언제 쓴 돈인지 알 수 없으므로 addedAt(입력 시각)은 빈 글자로 둔다
+// 예: readExpenses(undefined, 667200) → [{ amount: 667200, addedAt: "" }]
+//     readExpenses(undefined, 0)      → []
+function readExpenses(list, spent) {
+  if (list === undefined) {
+    return spent === 0 ? [] : [{ amount: spent, addedAt: "" }];
+  }
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  const expenses = [];
+  for (const item of list) {
+    if (typeof item !== "object" || item === null) {
+      return null;
+    }
+    const amount = parseAmount(item.amount);
+    if (amount === null) {
+      return null;
+    }
+    expenses.push({ amount: amount, addedAt: typeof item.addedAt === "string" ? item.addedAt : "" });
+  }
+  return expenses;
+}
+
 // 브라우저에 저장해 둔 글자(JSON)를 행사 목록으로 되돌린다.
 // 저장된 것이 없거나, 하나라도 규칙에 맞지 않으면 null (화면에서는 예시 행사로 시작한다)
 // 규칙: 행사명은 비어 있지 않고 겹치지 않음, 예산은 1원 이상, 지출은 0원 이상의 정수
-// 예: '[{"name":"체육대회","budget":1200000,"spent":0}]' → [{ name: "체육대회", budget: 1200000, spent: 0 }]
+//       세부 항목과 지출 기록은 readItems, readExpenses의 규칙을 따른다
+// 세부 항목(items)과 지출 기록(expenses)이 없는 예전 저장 내용도 읽어서 새 모양으로 바꾼다
+// 예: '[{"name":"체육대회","budget":1200000,"spent":5000}]'
+//   → [{ name: "체육대회", budget: 1200000, spent: 5000, items: [], expenses: [{ amount: 5000, addedAt: "" }] }]
 //     '[{"name":"","budget":1000,"spent":0}]'           → null
 function parseSavedEvents(text) {
   if (typeof text !== "string") {
@@ -178,8 +290,20 @@ function parseSavedEvents(text) {
     if (budget === null || spent === null) {
       return null;
     }
-    // 필요한 세 가지만 옮겨 담는다. 다른 값이 섞여 있어도 버린다
-    events.push({ name: item.name.trim(), budget: budget, spent: spent });
+    const items = readItems(item.items);
+    const expenses = readExpenses(item.expenses, spent);
+    if (items === null || expenses === null) {
+      return null;
+    }
+    // 필요한 것만 옮겨 담는다. 다른 값이 섞여 있어도 버린다
+    // 총 지출은 저장된 숫자 대신 기록을 다시 더해서, 둘이 어긋나지 않게 한다
+    events.push({
+      name: item.name.trim(),
+      budget: budget,
+      spent: sumExpenses(expenses),
+      items: items,
+      expenses: expenses
+    });
   }
   return events;
 }
@@ -191,10 +315,21 @@ const HISTORY_LIMIT = 10;
 // 지금 예산안은 복사해서 넣는다. 나중에 지금 목록을 비워도 보관한 내용은 그대로 남는다
 // 10개가 넘으면 가장 오래된 것(맨 뒤)부터 버린다
 // 예: addHistory([], [{ name: "체육대회", budget: 1000, spent: 0 }], "2026-11-01 14:30")
-//   → [{ savedAt: "2026-11-01 14:30", events: [{ name: "체육대회", budget: 1000, spent: 0 }] }]
+//   → [{ savedAt: "2026-11-01 14:30", events: [{ name: "체육대회", budget: 1000, spent: 0, items: [], expenses: [] }] }]
 function addHistory(history, events, savedAt) {
   const copied = events.map(function (event) {
-    return { name: event.name, budget: event.budget, spent: event.spent };
+    return {
+      name: event.name,
+      budget: event.budget,
+      spent: event.spent,
+      // 세부 항목과 지출 기록도 하나씩 복사한다. 목록만 넘기면 지금 예산안과 같은 상자를 쓰게 된다
+      items: (event.items || []).map(function (item) {
+        return { name: item.name, budget: item.budget };
+      }),
+      expenses: (event.expenses || []).map(function (expense) {
+        return { amount: expense.amount, addedAt: expense.addedAt };
+      })
+    };
   });
   return [{ savedAt: savedAt, events: copied }].concat(history).slice(0, HISTORY_LIMIT);
 }
